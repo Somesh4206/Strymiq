@@ -1,0 +1,298 @@
+// Strymiq — Prisma schema (SQLite in this workspace; see docs/supabase-schema.sql
+// for the production Supabase deployment with row-level security policies).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  username     String   @unique
+  passwordHash String
+  bio          String   @default("")
+  avatarUrl    String   @default("")
+  isPublic     Boolean  @default(true)
+  prefsJson    String   @default("{}")
+  // Secret token for the personal iCal feed (/api/feed/ical?token=…).
+  feedToken    String   @default("")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions     Session[]
+  watchlist    WatchlistItem[]
+  reviews      Review[]
+  reviewLikes  ReviewLike[]
+  comments     ReviewComment[]
+  lists        ShowList[]
+  followsGiven Follow[]       @relation("follower")
+  followsRecv  Follow[]       @relation("following")
+  reports      Report[]
+  resetTokens  PasswordResetToken[]
+  playbackProgress PlaybackProgress[]
+  tvmazeLink   TvmazeLink?
+}
+
+model Session {
+  token     String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model WatchlistItem {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  showId         Int
+  status         String   @default("want") // want | watching | completed | paused | dropped
+  rating         Int? // personal 1-5 stars
+  currentSeason  Int      @default(1)
+  currentEpisode Int      @default(0)
+  totalEpisodes  Int      @default(0)
+  note           String   @default("")
+  showJson       String   @default("{}") // denormalized snapshot for offline render
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([userId, showId])
+  @@index([userId, updatedAt])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  showId    Int
+  rating    Int // 1-5
+  text      String
+  spoiler   Boolean  @default(false)
+  hidden    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  likes    ReviewLike[]
+  comments ReviewComment[]
+
+  @@unique([userId, showId])
+  @@index([showId, createdAt])
+}
+
+model ReviewLike {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reviewId  String
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, reviewId])
+}
+
+model ReviewComment {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reviewId  String
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  text      String
+  hidden    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([reviewId, createdAt])
+}
+
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String
+  follower    User     @relation("follower", fields: [followerId], references: [id], onDelete: Cascade)
+  followingId String
+  following   User     @relation("following", fields: [followingId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([followerId, followingId])
+}
+
+model ShowList {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  description String   @default("")
+  isPublic    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  items ShowListItem[]
+
+  @@index([userId, updatedAt])
+}
+
+model ShowListItem {
+  id      String   @id @default(cuid())
+  listId  String
+  list    ShowList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  showId  Int
+  addedAt DateTime @default(now())
+
+  @@unique([listId, showId])
+}
+
+model Report {
+  id         String   @id @default(cuid())
+  reporterId String
+  reporter   User     @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  targetType String // review | comment | list
+  targetId   String
+  reason     String   @default("other")
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId])
+}
+
+// ----------------------------------------------------------------------------
+// TVMaze Premium account link (read-write user API)
+// ----------------------------------------------------------------------------
+
+// One per user: the TVmaze username + API key used to authenticate against
+// https://api.tvmaze.com/v1 (HTTP Basic: username = TVmaze username,
+// password = API key). The key is stored server-side only and is never sent
+// to the browser — responses expose a masked hint instead.
+model TvmazeLink {
+  id           String    @id @default(cuid())
+  userId       String    @unique
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  username     String
+  apiKey       String
+  connectedAt  DateTime  @default(now())
+  lastSyncAt   DateTime?
+  // JSON summary of the last sync run (direction, counts, warnings).
+  lastSyncJson String    @default("{}")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+// Global key/value settings set from the server side (no user binding),
+// e.g. a provisioned TVmaze API key pasted by the operator.
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+// ----------------------------------------------------------------------------
+// Playback foundation (Cloudflare Stream + verified public-domain catalogue)
+// ----------------------------------------------------------------------------
+
+// A playable unit: a MOVIE, or an EPISODE linked to existing TVMaze metadata
+// by id (never by scraped sources). Publishing requires an approved
+// MediaRights record — see src/lib/video-rights.ts; only approved items can
+// ever be played or listed.
+model MediaItem {
+  id                String    @id @default(cuid())
+  kind              String    @default("MOVIE") // MOVIE | EPISODE
+  title             String
+  description       String    @default("")
+  posterUrl         String    @default("")
+  releaseYear       Int?
+  // EPISODE-only linkage into existing TVMaze show/episode data.
+  tvmazeShowId      Int?
+  tvmazeEpisodeId   Int?
+  seasonNumber      Int?
+  episodeNumber     Int?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  rights      MediaRights?
+  videoAssets VideoAsset[]
+  progress    PlaybackProgress[]
+
+  @@index([kind])
+  @@index([tvmazeShowId, tvmazeEpisodeId])
+}
+
+// The human-reviewed rights record — one per media item. Every video asset
+// must have one; PENDING_REVIEW / REJECTED / EXPIRED items are never playable
+// and never appear in catalogues. Managed via the ingestion CLI only.
+model MediaRights {
+  id                String   @id @default(cuid())
+  mediaItemId       String   @unique
+  mediaItem         MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  // PENDING_REVIEW | PUBLIC_DOMAIN_VERIFIED | LICENSED | AUTHORIZED | REJECTED | EXPIRED
+  status            String   @default("PENDING_REVIEW")
+  licenseName       String   @default("") // e.g. "Public domain (US)"
+  sourceUrl         String   @default("") // where the content is published (e.g. IA details URL)
+  evidenceUrl       String   @default("") // licence/rights evidence record
+  verificationNotes String   @default("")
+  verifiedBy        String   @default("") // reviewer identity (CLI user)
+  verifiedAt        DateTime?
+  reviewRequired    Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([status])
+}
+
+// One provider-hosted video per row.
+//   R2               → providerUid is the manifest key in the bucket
+//                      (e.g. "movies/calibration/index.m3u8"); played as HLS
+//                      via the public delivery endpoint.
+//   INTERNET_ARCHIVE → providerUid is the official item identifier; played
+//                      through the official archive.org embed player.
+// role selects which slot the asset fills: MAIN (the feature itself) or
+// TRAILER (a short in-platform preview cut). Both stay inside Strymiq's own
+// player — playback is authorized identically through /api/playback.
+// Status is managed by the ingestion/processing CLI — never trusted from
+// the browser.
+model VideoAsset {
+  id              String    @id @default(cuid())
+  mediaItemId     String
+  mediaItem       MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  provider        String    @default("R2") // R2 | INTERNET_ARCHIVE
+  providerUid     String
+  // MAIN = the feature; TRAILER = the in-platform preview cut.
+  role            String    @default("MAIN") // MAIN | TRAILER
+  status          String    @default("PROCESSING") // PROCESSING | READY | ERROR
+  durationSeconds Int       @default(0)
+  isPrimary       Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([provider, providerUid])
+  @@index([mediaItemId])
+  @@index([mediaItemId, role])
+}
+
+// Where a viewer left off — a deliberately separate concept from the
+// WatchlistItem episode tracker (partial playback ≠ completed episode).
+// One row per (user, media item).
+model PlaybackProgress {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mediaItemId     String
+  mediaItem       MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  positionSeconds Int       @default(0)
+  durationSeconds Int       @default(0)
+  completed       Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([userId, mediaItemId])
+  @@index([userId, updatedAt])
+}

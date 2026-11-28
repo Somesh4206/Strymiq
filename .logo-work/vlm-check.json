@@ -1,0 +1,28 @@
+{
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "**Image 1 (mobile):** Two real defects:\n1. The floating \"N\" avatar button at bottom-left overlaps the S1·E6 episode card, obscuring part of its title (\"Crazy Handful of Nothin'\" → \"Crazy Handful of ...hin'\") and its date row.\n2. No other issues — episode titles wrap properly, text is readable, no horizontal overflow.\n\n**Image 2 (dialog):** No real defects. The dialog is centered, all text and buttons fully visible and readable; the dimmed background content being barely visible is the intended overlay effect, not a cut-off bug.",
+        "role": "assistant"
+      }
+    }
+  ],
+  "created": 1795856069,
+  "id": "20261128165424e0ab6085cc9245c6",
+  "model": "glm-5.3-flash",
+  "object": "chat.completion",
+  "request_id": "20261128165424e0ab6085cc9245c6",
+  "usage": {
+    "completion_tokens": 132,
+    "completion_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "prompt_tokens": 1493,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "total_tokens": 1625
+  }
+}
