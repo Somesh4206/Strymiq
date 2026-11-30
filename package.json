@@ -16,7 +16,8 @@
     "validate:video": "bun scripts/validate-video.ts",
     "upload:video": "bun scripts/upload-video-to-r2.ts",
     "add:media": "bun scripts/add-media.ts",
-    "demo:reels": "bun scripts/generate-demo-reels.ts"
+    "demo:reels": "bun scripts/generate-demo-reels.ts",
+    "seed:universe": "bun scripts/seed-universe.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -55,6 +56,7 @@
     "@reactuses/core": "^6.0.5",
     "@tanstack/react-query": "^5.82.0",
     "@tanstack/react-table": "^8.21.3",
+    "@xyflow/react": "^13.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",

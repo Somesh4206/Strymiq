@@ -31,6 +31,7 @@ movies **without ever leaving the app**.
 |  | Feature |
 | --- | --- |
 | 🔍 | **Discovery** — hero carousel, curated rails, URL-shareable browse filters, live debounced search, airing schedule |
+| 🌌 | **Universe Map** — NotebookLM-style interactive story graphs: how movies & series link through shared characters, sequels, post-credit setups and multiverse crossings, plus a personalized watch roadmap |
 | 🎬 | **In-app trailers** — official YouTube trailers resolve server-side and play inside a modal; nothing ever opens outside the app |
 | 🍿 | **Free-to-watch movies** — a rights-verified public-domain movie catalogue streamed via HLS / Internet Archive embeds |
 | 📺 | **Your Jellyfin, integrated** — episodes matched from your own server and played in a custom full-screen player with seek/volume/skip controls |
@@ -64,6 +65,14 @@ movies **without ever leaving the app**.
 | Light mode | Watchlist |
 | :---: | :---: |
 | <img src="docs/screenshots/11-dark-mode.png" width="410" alt="Strymiq in light mode" /> | <img src="docs/screenshots/13-watchlist.png" width="410" alt="Personal watchlist with statuses and progress" /> |
+
+| Universe Explorer | Universe Map — interactive graph |
+| :---: | :---: |
+| <img src="docs/screenshots/16-universe-explorer.png" width="410" alt="Universe Explorer landing with the Marvel Cinematic Universe card" /> | <img src="docs/screenshots/17-universe-graph.png" width="410" alt="MCU universe map — nodes, typed edges, legend and minimap" /> |
+
+| Universe Map — connection details | Universe Map — tree & roadmap |
+| :---: | :---: |
+| <img src="docs/screenshots/18-universe-sidebar.png" width="410" alt="Title sidebar with typed, spoiler-gated connections" /> | <img src="docs/screenshots/20-universe-roadmap.png" width="410" alt="Watch roadmap with Essential/Recommended/Optional priorities and progress" /> |
 
 ---
 
@@ -102,6 +111,38 @@ rate limits respected.
 ---
 
 ## Features
+
+### Universe Map (story-universe graphs)
+
+A NotebookLM-style knowledge graph for story universes — currently featuring the **Marvel
+Cinematic Universe** centred on *Avengers: Doomsday* (`#/universe/mcu`):
+
+- **Graph view** — an interactive, pannable/zoomable map (React Flow) with a radial
+  cluster-aware layout: the focus title at the centre, direct connections on the inner ring
+  grouped by storyline (Multiverse Saga, New Avengers, X-Men, Wakanda, Vision & Wanda, ...),
+  wider context on the outer ring
+- **Typed connections** — every edge explains *why* two titles are linked: direct sequel,
+  spin-off, shared character, story reference, post-credit setup, cameo, multiverse crossing,
+  timeline link, easter egg or fan theory — each with its own colour, line style and weight
+- **Confidence levels** — confirmed, likely and unverified links are visually distinct
+  (unverified connections render dashed and dimmed); speculation is never presented as fact
+- **Spoiler protection** — connection explanations with mild/major spoilers stay hidden
+  behind an explicit reveal control
+- **Character nodes** — recurring characters (Loki, Vision, Wanda, Wolverine, ...) with
+  appearance edges that light up when selected, plus an "appears in" list per character
+- **Tree view** — the same universe as collapsible storyline branches rooted at the focus
+  title, with connection badges and watched toggles
+- **Watch Roadmap** — a practical viewing sequence for the selected focus title:
+  Essential / Recommended / Optional priorities, human-readable reasons, per-title watched
+  toggles and a universe-progress bar; curated roadmaps ship with the seed data, and any
+  other focus auto-derives one transparently from the connection graph
+- **Focus selector + shareable state** — re-centre the map on any title; the focus and view
+  mode live in the URL (`#/universe/mcu?focus=avengers-doomsday&view=roadmap`)
+- **Deep links** — series nodes link into Strymiq's existing TVMaze-powered show pages;
+  series posters are lazily enriched from TVMaze server-side
+- Universe data is editorial (seeded via `bun run seed:universe`), modelled in Prisma
+  (`Universe`, `UniverseMedia`, `UniverseCharacter`, `UniverseConnection`,
+  `UniverseRoadmapItem`) and served from `/api/universe` — never trusted from the browser
 
 ### Discovery
 
@@ -218,7 +259,7 @@ rate limits respected.
 | --- | --- |
 | Framework | Next.js 16 (App Router, single `/` route) |
 | Language | TypeScript |
-| UI | Tailwind CSS 4, shadcn/ui, lucide-react icons, sonner toasts, framer-motion |
+| UI | Tailwind CSS 4, shadcn/ui, lucide-react icons, sonner toasts, framer-motion, @xyflow/react (universe graphs) |
 | Routing | Hash-based SPA router (`src/hooks/useHashRoute.ts`): `#/browse`, `#/show/82`, ... |
 | Data source | TVMaze REST API via server-side proxy `/api/tvmaze` (node:https) |
 | Video streaming | Public-domain movies via R2 HLS / Internet Archive embeds; episodes via operator's Jellyfin (direct `static=true` MP4 streams) |
@@ -327,10 +368,13 @@ cp .env.example .env
 # 3. Create the SQLite database from the Prisma schema
 bun run db:push
 
-# 4. Start the dev server (port 3000)
+# 4. Seed the Universe Map (Marvel Cinematic Universe graph)
+bun run seed:universe
+
+# 5. Start the dev server (port 3000)
 bun run dev
 
-# 5. Lint
+# 6. Lint
 bun run lint
 ```
 
@@ -338,7 +382,8 @@ The app is served at `http://localhost:3000`. The dev server always uses port 30
 service worker and the local Caddy setup expect it.
 
 Other useful scripts: `bun run db:generate` (regenerate the Prisma client after schema edits),
-`bun run db:migrate` and `bun run db:reset` (Prisma migrations).
+`bun run db:migrate` and `bun run db:reset` (Prisma migrations), `bun run seed:movies`
+(public-domain movie catalogue) and `bun run seed:universe` (Universe Map editorial data).
 
 ---
 
@@ -374,7 +419,8 @@ my-project/
 │  └─ mock-jellyfin/            # Dev-only mock Jellyfin server (port 3030):
 │                               #   /System/Info, /Items, /Videos stream + Range
 ├─ scripts/                     # Video ingestion CLIs (seed/convert/validate/
-│                               #   upload/add-media; rights review required)
+│                               #   upload/add-media; rights review required) +
+│                               #   seed-universe.ts (Universe Map editorial data)
 ├─ src/
 │  ├─ api/                      # Client-side API layer
 │  │  ├─ endpoints.ts           # URL map for own API + TVMaze paths
@@ -420,6 +466,8 @@ my-project/
 │  │  ├─ profile/               # Own profile + settings
 │  │  ├─ settings/              # TvmazeSyncCard, CalendarFeedCard, JellyfinCard
 │  │  ├─ social/                # Reviews, lists, activity feed
+│  │  ├─ universe/              # Universe Map: explorer landing, React Flow graph,
+│  │  │                         #   custom nodes, sidebar, tree view, roadmap, legend
 │  │  ├─ notifications/         # Notification center
 │  │  ├─ feedback/              # Skeletons, error/empty/offline states
 │  │  └─ ui/                    # shadcn/ui primitives (do not edit)
@@ -429,7 +477,8 @@ my-project/
 │  ├─ lib/                      # tvmaze-server, auth-server, recommendations,
 │  │                            #   moderation, mock-data, rate-limit, constants,
 │  │                            #   types, db, user-dto, utils, jellyfin,
-│  │                            #   playback-auth, video-rights, r2
+│  │                            #   playback-auth, video-rights, r2 + universe/
+│  │                            #   (graph-builder, roadmap, tvmaze-enrich, types)
 │  └─ utils/                    # storage validation, HTML sanitizer, formatters,
 │                               #   notification helpers
 ```
@@ -577,6 +626,21 @@ Manual QA pass before considering a change done (no test files exist per workspa
     Settings; the ended toast offers "Mark watched" which updates the tracker row badge.
 22. **Movie playback** — `#/movies` → a rights-verified movie plays with resume ("Start over"
     available) and progress persists for signed-in viewers.
+23. **Universe Explorer** — `#/universe` lists seeded universes with counts; a broken slug
+    (`#/universe/nonsense`) renders the styled 404.
+24. **Universe graph** — `#/universe/mcu` renders the interactive map: nodes are draggable,
+    the canvas pans/zooms, the legend and minimap render, and clicking a title opens the
+    sidebar with its typed connections.
+25. **Universe spoilers + confidence** — spoiler-gated explanations stay hidden until
+    revealed; unverified connections render dashed/dimmed and carry an "Unverified" chip.
+26. **Universe characters** — clicking a character node reveals amber appearance edges and
+    the "appears in" list in the sidebar.
+27. **Universe tree + roadmap** — Tree view groups titles by storyline branch; the Watch
+    Roadmap shows Essential/Recommended/Optional groups with reasons, watched toggles persist
+    (localStorage) and the progress bar updates; switching focus (e.g. to *X-Men (2000)*)
+    auto-derives a roadmap labelled as derived from connections.
+28. **Universe URL state** — focus + view mode round-trip through the URL
+    (`?focus=x-men&view=roadmap`); reload restores the same map.
 
 ---
 

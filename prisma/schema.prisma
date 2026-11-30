@@ -296,3 +296,143 @@ model PlaybackProgress {
   @@unique([userId, mediaItemId])
   @@index([userId, updatedAt])
 }
+
+// ----------------------------------------------------------------------------
+// Universe Map — interactive story-universe graphs (NotebookLM-style)
+// ----------------------------------------------------------------------------
+
+// A curated story universe, e.g. the Marvel Cinematic Universe. Media,
+// characters and connections are managed via seed/ingestion scripts —
+// never trusted from the browser.
+model Universe {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  tagline     String   @default("")
+  description String   @default("")
+  accent      String   @default("violet") // palette key for theming
+  // Slug of the media this universe is showcased around (e.g. the next
+  // big crossover). Defaults to the map's initial focus node.
+  focusSlug   String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  media       UniverseMedia[]
+  characters  UniverseCharacter[]
+  connections UniverseConnection[]
+  roadmap     UniverseRoadmapItem[]
+}
+
+// One movie or series inside a universe. `slug` is unique per universe and
+// used in shareable URLs; `tvmazeShowId` (when known) deep-links the title
+// into Strymiq's existing show-details experience. `cluster` groups titles
+// into storyline branches (e.g. "Multiverse Saga", "Wakanda") used by the
+// tree view and graph layout.
+model UniverseMedia {
+  id            String    @id @default(cuid())
+  universeId    String
+  universe      Universe  @relation(fields: [universeId], references: [id], onDelete: Cascade)
+  slug          String
+  title         String
+  kind          String    @default("MOVIE") // MOVIE | SERIES
+  year          Int?
+  endYear       Int?
+  overview      String    @default("")
+  posterUrl     String    @default("")
+  accent        String    @default("violet")
+  cluster       String    @default("core") // storyline group key
+  releaseOrder  Int?
+  // TVMaze linkage for series (poster + deep link), resolved server-side.
+  tvmazeShowId  Int?
+  tvSearchQuery String    @default("") // exact TVMaze singlesearch query
+  // Status hint rendered on unannounced / in-development titles.
+  status        String    @default("RELEASED") // RELEASED | UPCOMING | IN_DEVELOPMENT
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  appearances        CharacterAppearance[]
+  connectionsFrom    UniverseConnection[] @relation("fromMedia")
+  connectionsTo      UniverseConnection[] @relation("toMedia")
+  roadmapEntries     UniverseRoadmapItem[] @relation("roadmapMedia")
+  roadmapFocuses     UniverseRoadmapItem[] @relation("roadmapFocus")
+
+  @@unique([universeId, slug])
+  @@index([universeId, cluster])
+}
+
+// A recurring character inside a universe, with appearance edges to media.
+model UniverseCharacter {
+  id         String    @id @default(cuid())
+  universeId String
+  universe   Universe  @relation(fields: [universeId], references: [id], onDelete: Cascade)
+  slug       String
+  name       String
+  subtitle   String    @default("") // e.g. "God of Mischief"
+  colorKey   String    @default("violet")
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  appearances CharacterAppearance[]
+
+  @@unique([universeId, slug])
+}
+
+// Character ↔ media appearance (MAIN / RECURRING / CAMEO).
+model CharacterAppearance {
+  id          String             @id @default(cuid())
+  characterId String
+  character   UniverseCharacter  @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  mediaId     String
+  media       UniverseMedia      @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  role        String             @default("MAIN") // MAIN | RECURRING | CAMEO
+
+  @@unique([characterId, mediaId])
+  @@index([mediaId])
+}
+
+// A typed, curated edge between two titles. `explanation` may be
+// spoiler-gated via spoilerLevel; `confidence` separates confirmed links
+// from theories (rendered as dashed/low-opacity in the graph).
+model UniverseConnection {
+  id          String        @id @default(cuid())
+  universeId  String
+  universe    Universe      @relation(fields: [universeId], references: [id], onDelete: Cascade)
+  fromMediaId String
+  fromMedia   UniverseMedia @relation("fromMedia", fields: [fromMediaId], references: [id], onDelete: Cascade)
+  toMediaId   String
+  toMedia     UniverseMedia @relation("toMedia", fields: [toMediaId], references: [id], onDelete: Cascade)
+  // SEQUEL | PREQUEL | SPINOFF | SHARED_CHARACTER | STORY_REFERENCE |
+  // POST_CREDIT | CAMEO | MULTIVERSE | TIMELINE | EASTER_EGG | FAN_THEORY
+  type        String
+  label       String        @default("") // one-line reason
+  explanation String        @default("") // detail (spoiler-gated)
+  evidenceUrl String        @default("") // official source link
+  confidence  String        @default("CONFIRMED") // CONFIRMED | LIKELY | UNVERIFIED
+  spoilerLevel String       @default("NONE") // NONE | MILD | MAJOR
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@unique([fromMediaId, toMediaId, type])
+  @@index([universeId, type])
+}
+
+// Curated watch roadmap entries relative to a focus title (e.g. everything
+// worth watching before "Avengers: Doomsday"). Falls back to a
+// connection-derived roadmap when no curated rows exist for a focus.
+model UniverseRoadmapItem {
+  id           String        @id @default(cuid())
+  universeId   String
+  universe     Universe      @relation(fields: [universeId], references: [id], onDelete: Cascade)
+  focusMediaId String
+  focusMedia   UniverseMedia @relation("roadmapFocus", fields: [focusMediaId], references: [id], onDelete: Cascade)
+  mediaId      String
+  media        UniverseMedia @relation("roadmapMedia", fields: [mediaId], references: [id], onDelete: Cascade)
+  priority     String        @default("RECOMMENDED") // ESSENTIAL | RECOMMENDED | OPTIONAL
+  reason       String        @default("")
+  order        Int           @default(0)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@unique([focusMediaId, mediaId])
+  @@index([universeId, focusMediaId])
+}

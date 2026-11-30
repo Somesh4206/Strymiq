@@ -18,6 +18,8 @@ import { ActivityFeedView } from "@/components/social/ActivityFeed";
 import { MoviesView } from "@/components/movies/MoviesView";
 import { MovieDetailsView } from "@/components/movies/MovieDetailsView";
 import { WatchMovieView } from "@/components/player/WatchMovieView";
+import { UniverseExplorerView } from "@/components/universe/UniverseExplorerView";
+import { UniverseMapView } from "@/components/universe/UniverseMapView";
 import { useHashRoute, hashHref } from "@/hooks/useHashRoute";
 import { AuthProvider } from "@/context/AuthContext";
 import { PrefsProvider } from "@/context/PrefsContext";
@@ -76,6 +78,17 @@ export function StrymiqApp() {
       break;
     case "watchlist":
       view = <WatchlistView />;
+      break;
+    case "universe":
+      view = second ? (
+        UNIVERSE_SLUG_PATTERN.test(second) ? (
+          <UniverseMapView slug={second} />
+        ) : (
+          <NotFoundView path={viewKey} />
+        )
+      ) : (
+        <UniverseExplorerView />
+      );
       break;
     case "auth":
       view = <AuthView />;
@@ -144,6 +157,8 @@ function IdRoute({
 
 /** Guards string (cuid) :id hash routes — movies, playback media, lists. */
 const STRING_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+/** Universe slugs are short kebab-case keys (e.g. "mcu"). */
+const UNIVERSE_SLUG_PATTERN = /^[a-z0-9-]{1,64}$/;
 function StringIdRoute({
   param,
   label,

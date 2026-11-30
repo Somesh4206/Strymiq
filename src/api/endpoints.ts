@@ -32,6 +32,8 @@ export const ENDPOINTS = {
   movie: (id: string) => `/api/catalogue/movies/${encodeURIComponent(id)}`,
   /** Resolve an in-dialog trailer video for a show name (TV shows). */
   trailerResolve: "/api/trailer/resolve",
+  /** Story-universe graphs (Universe Map feature). */
+  universe: "/api/universe",
 } as const;
 
 /** TVMaze paths used by the app (must match the server allowlist). */
